@@ -1,0 +1,789 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AgroConnect – Dashboard</title>
+<link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@600;800&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.css">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root {
+  --green-dark:#1a3c2e; --green-mid:#2d6a4f; --green-lime:#74c69d;
+  --amber:#f4a261; --cream:#fefae0; --soil:#5c3d2e;
+  --bg:#0f1f18; --surface:rgba(255,255,255,.04);
+  --border:rgba(116,198,157,.18);
+}
+* { box-sizing: border-box; }
+body { font-family:'DM Sans',sans-serif; background:var(--bg); color:#e8f5e9; min-height:100vh; }
+
+/* NAV */
+.topnav {
+  background:rgba(26,60,46,.85); backdrop-filter:blur(16px);
+  border-bottom:1px solid var(--border);
+  padding:.75rem 1.5rem;
+  display:flex; align-items:center; justify-content:space-between;
+  position:sticky; top:0; z-index:100;
+}
+.topnav .brand { font-family:'Playfair Display',serif; font-size:1.4rem; color:var(--green-lime); font-weight:800; }
+.topnav .user-badge {
+  display:flex; align-items:center; gap:.6rem;
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:50px; padding:.35rem .9rem; font-size:.85rem;
+}
+.avatar { width:30px; height:30px; border-radius:50%; background:var(--green-mid);
+  display:flex; align-items:center; justify-content:center; font-size:.9rem; }
+.btn-logout { background:none; border:1px solid rgba(255,255,255,.15);
+  color:rgba(255,255,255,.6); border-radius:8px; padding:.3rem .8rem; font-size:.8rem; cursor:pointer; }
+.btn-logout:hover { border-color:var(--amber); color:var(--amber); }
+
+/* TABS */
+.tab-bar {
+  display:flex; gap:.5rem; padding:1rem 1.5rem .5rem;
+  border-bottom:1px solid var(--border); overflow-x:auto;
+}
+.tab-btn {
+  background:none; border:1px solid var(--border); color:rgba(255,255,255,.6);
+  border-radius:50px; padding:.45rem 1.2rem; font-size:.85rem; cursor:pointer;
+  white-space:nowrap; transition:all .2s;
+}
+.tab-btn.active, .tab-btn:hover {
+  background:var(--green-mid); color:#fff; border-color:var(--green-mid);
+}
+
+/* MAIN */
+.main { padding:1.5rem; }
+
+/* ══ WEATHER CARD ══════════════════════════════ */
+.weather-card {
+  background: linear-gradient(135deg, rgba(45,106,79,.35), rgba(116,198,157,.12));
+  border: 1px solid rgba(116,198,157,.25);
+  border-radius: 20px;
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  position: relative;
+  overflow: hidden;
+}
+.weather-card::before {
+  content:'';
+  position:absolute; top:-30px; right:-30px;
+  width:120px; height:120px;
+  background:radial-gradient(circle, rgba(116,198,157,.15), transparent);
+  border-radius:50%;
+}
+.weather-flow-label {
+  font-size:.7rem; letter-spacing:.12em; text-transform:uppercase;
+  color:var(--green-lime); opacity:.7; margin-bottom:.75rem;
+  display:flex; align-items:center; gap:.4rem;
+}
+.weather-flow-label .flow-steps {
+  display:flex; align-items:center; gap:.3rem;
+  background:rgba(116,198,157,.08); border:1px solid rgba(116,198,157,.15);
+  border-radius:50px; padding:.2rem .7rem; font-size:.65rem;
+}
+.weather-flow-label .flow-steps span { color:rgba(255,255,255,.5); }
+.weather-flow-label .flow-steps b { color:var(--green-lime); }
+
+.weather-main { display:flex; align-items:center; gap:1.5rem; flex-wrap:wrap; }
+.weather-temp {
+  font-family:'Playfair Display',serif;
+  font-size:3.5rem; font-weight:800; color:#fff;
+  line-height:1;
+}
+.weather-temp sup { font-size:1.2rem; vertical-align:super; }
+.weather-condition { font-size:1rem; color:var(--green-lime); font-weight:600; }
+.weather-city { font-size:.8rem; color:rgba(255,255,255,.5); }
+
+.weather-stats { display:flex; gap:1.2rem; flex-wrap:wrap; margin-top:.75rem; }
+.wstat {
+  display:flex; align-items:center; gap:.4rem;
+  background:rgba(255,255,255,.06); border-radius:10px;
+  padding:.4rem .8rem; font-size:.82rem;
+}
+.wstat .icon { font-size:1rem; }
+.wstat .val { font-weight:600; color:#fff; }
+.wstat .lbl { color:rgba(255,255,255,.5); font-size:.72rem; }
+
+.rain-alert {
+  background:rgba(59,130,246,.15); border:1px solid rgba(59,130,246,.3);
+  border-radius:12px; padding:.6rem 1rem; margin-top:1rem;
+  display:flex; align-items:center; gap:.6rem; font-size:.85rem;
+  animation: pulse-blue 2s infinite;
+}
+.heat-alert {
+  background:rgba(239,68,68,.15); border:1px solid rgba(239,68,68,.3);
+  border-radius:12px; padding:.6rem 1rem; margin-top:.5rem;
+  display:flex; align-items:center; gap:.6rem; font-size:.85rem;
+}
+@keyframes pulse-blue {
+  0%,100% { box-shadow:0 0 0 0 rgba(59,130,246,.3); }
+  50%      { box-shadow:0 0 0 6px rgba(59,130,246,0); }
+}
+.weather-loading { text-align:center; padding:1.5rem; color:rgba(255,255,255,.5); }
+.weather-source-badge {
+  position:absolute; top:.75rem; right:.75rem;
+  background:rgba(116,198,157,.1); border:1px solid rgba(116,198,157,.2);
+  border-radius:50px; padding:.2rem .6rem; font-size:.65rem; color:var(--green-lime);
+}
+
+/* STAT CARDS */
+.stat-card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:16px; padding:1.2rem; display:flex;
+  flex-direction:column; gap:.3rem;
+}
+.stat-card .sc-icon { font-size:1.6rem; }
+.stat-card .sc-val  { font-size:1.8rem; font-weight:700; color:#fff; }
+.stat-card .sc-lbl  { font-size:.8rem; color:rgba(255,255,255,.5); }
+
+/* PRODUCT CARDS */
+.product-card {
+  background:var(--surface); border:1px solid var(--border);
+  border-radius:16px; padding:1.2rem; transition:all .2s;
+}
+.product-card:hover { border-color:var(--green-lime); transform:translateY(-2px); }
+.product-badge { border-radius:50px; padding:.2rem .7rem; font-size:.72rem; font-weight:600; }
+
+/* TABLE */
+.agro-table { width:100%; border-collapse:separate; border-spacing:0; }
+.agro-table th {
+  background:rgba(45,106,79,.3); color:var(--green-lime);
+  padding:.75rem 1rem; font-size:.8rem; font-weight:600; letter-spacing:.05em;
+  text-transform:uppercase;
+}
+.agro-table td { padding:.75rem 1rem; border-bottom:1px solid var(--border); font-size:.88rem; }
+.agro-table tr:last-child td { border-bottom:none; }
+
+/* FORM */
+.agro-form .form-control, .agro-form .form-select {
+  background:rgba(255,255,255,.07) !important; border:1px solid var(--border) !important;
+  color:#fff !important; border-radius:12px !important; padding:.7rem 1rem !important;
+}
+.agro-form .form-control::placeholder { color:rgba(255,255,255,.3) !important; }
+.agro-form .form-label { color:rgba(255,255,255,.7); font-size:.85rem; font-weight:500; }
+.agro-form .form-select option { background:var(--bg); }
+.btn-agro-primary {
+  background:linear-gradient(135deg, var(--green-mid), var(--green-lime)) !important;
+  border:none !important; border-radius:12px !important;
+  padding:.7rem 1.5rem !important; font-weight:600 !important; color:#fff !important;
+  cursor:pointer; transition:all .2s;
+}
+.btn-agro-primary:hover { transform:translateY(-1px); box-shadow:0 6px 20px rgba(45,106,79,.4) !important; }
+
+/* MAP */
+#map { height:280px; border-radius:16px; border:1px solid var(--border); }
+
+/* TOAST */
+.toast-container { position:fixed; top:1rem; right:1rem; z-index:9999; }
+
+/* SECTION TITLE */
+.section-title {
+  font-family:'Playfair Display',serif; font-size:1.2rem;
+  color:#fff; margin-bottom:1rem; display:flex; align-items:center; gap:.5rem;
+}
+
+/* Tabs content */
+.tab-content { display:none; }
+.tab-content.active { display:block; }
+</style>
+</head>
+<body>
+
+<!-- NAV -->
+<nav class="topnav">
+  <div class="brand">🌾 AgroConnect</div>
+  <div class="d-flex align-items-center gap-3">
+    <div class="user-badge">
+      <div class="avatar">👤</div>
+      <span id="navName">Loading…</span>
+      <span id="navRoleBadge" class="badge bg-success" style="font-size:.7rem"></span>
+    </div>
+    <button class="btn-logout" onclick="logout()"><i class="bi bi-box-arrow-right"></i> Logout</button>
+  </div>
+</nav>
+
+<!-- TABS -->
+<div class="tab-bar">
+  <button class="tab-btn active" onclick="showTab('overview')">📊 Overview</button>
+  <button class="tab-btn" onclick="showTab('weather')">🌤️ Weather</button>
+  <button class="tab-btn" id="farmerTab" onclick="showTab('products')">🌾 My Products</button>
+  <button class="tab-btn" onclick="showTab('market')">🏪 Marketplace</button>
+  <button class="tab-btn" onclick="showTab('orders')">📦 Orders</button>
+  <button class="tab-btn" onclick="showTab('map')">🗺️ Map</button>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- ══ OVERVIEW TAB ══ -->
+  <div id="tab-overview" class="tab-content active">
+    <div class="row g-3 mb-3">
+      <div class="col-md-3 col-6">
+        <div class="stat-card">
+          <div class="sc-icon">🌾</div>
+          <div class="sc-val" id="statProducts">–</div>
+          <div class="sc-lbl">My Products</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="stat-card">
+          <div class="sc-icon">📦</div>
+          <div class="sc-val" id="statOrders">–</div>
+          <div class="sc-lbl">Orders</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="stat-card">
+          <div class="sc-icon">💰</div>
+          <div class="sc-val" id="statRevenue">–</div>
+          <div class="sc-lbl">Est. Revenue</div>
+        </div>
+      </div>
+      <div class="col-md-3 col-6">
+        <div class="stat-card">
+          <div class="sc-icon">🌡️</div>
+          <div class="sc-val" id="statTemp">–</div>
+          <div class="sc-lbl">Temperature</div>
+        </div>
+      </div>
+    </div>
+    <!-- Inline weather summary on overview -->
+    <div id="weatherSummary"><!-- populated by JS --></div>
+  </div>
+
+  <!-- ══ WEATHER TAB ══ -->
+  <div id="tab-weather" class="tab-content">
+    <div class="section-title"><i class="bi bi-cloud-sun"></i> Real-Time Weather</div>
+
+    <!-- Flow indicator -->
+    <div style="background:rgba(116,198,157,.06); border:1px solid var(--border); border-radius:12px; padding:.75rem 1rem; margin-bottom:1rem; font-size:.78rem; color:rgba(255,255,255,.6);">
+      <strong style="color:var(--green-lime)">Weather Flow:</strong>
+      📱 Browser GPS → 🔒 Backend <code>/api/weather</code> → ☁️ OpenWeatherMap API → 🔒 Backend → 📊 UI
+      <span class="ms-2" style="color:rgba(255,255,255,.4)">(API key never leaves server)</span>
+    </div>
+
+    <div id="weatherCardMain">
+      <div class="weather-card">
+        <div class="weather-loading">
+          <div class="spinner-border text-success mb-2" role="status"></div>
+          <div>Acquiring GPS → Calling backend weather endpoint…</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Additional detail -->
+    <div id="weatherDetail" class="d-none">
+      <div class="row g-3 mt-1">
+        <div class="col-md-6">
+          <div class="stat-card">
+            <div class="sc-icon">🌡️</div>
+            <div class="sc-val" id="wdTemp">–</div>
+            <div class="sc-lbl">Temperature (°C)</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="stat-card">
+            <div class="sc-icon">💧</div>
+            <div class="sc-val" id="wdHumidity">–</div>
+            <div class="sc-lbl">Humidity (%)</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="stat-card">
+            <div class="sc-icon">🌬️</div>
+            <div class="sc-val" id="wdWind">–</div>
+            <div class="sc-lbl">Wind Speed (m/s)</div>
+          </div>
+        </div>
+        <div class="col-md-6">
+          <div class="stat-card">
+            <div class="sc-icon">🌤️</div>
+            <div class="sc-val" id="wdCond">–</div>
+            <div class="sc-lbl">Condition</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="mt-3">
+      <button class="btn-agro-primary" onclick="loadWeather(true)">
+        <i class="bi bi-arrow-clockwise"></i> Refresh Weather
+      </button>
+    </div>
+  </div>
+
+  <!-- ══ PRODUCTS TAB ══ -->
+  <div id="tab-products" class="tab-content">
+    <div class="section-title"><i class="bi bi-basket"></i> My Products</div>
+
+    <!-- Add product form (farmer only) -->
+    <div id="addProductForm" class="mb-4">
+      <div style="background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:1.5rem;">
+        <h6 style="color:var(--green-lime); margin-bottom:1rem;">➕ Add New Product</h6>
+        <div id="weatherPriceNote" class="mb-3 d-none" style="background:rgba(116,198,157,.1); border:1px solid rgba(116,198,157,.2); border-radius:10px; padding:.6rem 1rem; font-size:.82rem; color:var(--green-lime);">
+          🌦️ Price will be auto-adjusted based on current weather conditions
+        </div>
+        <div class="row g-3 agro-form">
+          <div class="col-md-4">
+            <label class="form-label">Product Name</label>
+            <input type="text" id="pName" class="form-control" placeholder="e.g. Wheat">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Category</label>
+            <select id="pCat" class="form-select">
+              <option>Grain</option><option>Vegetable</option><option>Fruit</option>
+              <option>Dairy</option><option>Spice</option><option>Other</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Base Price (₹/unit)</label>
+            <input type="number" id="pPrice" class="form-control" placeholder="25.00">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Quantity</label>
+            <input type="number" id="pQty" class="form-control" placeholder="100">
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Unit</label>
+            <select id="pUnit" class="form-select">
+              <option>kg</option><option>quintal</option><option>ton</option>
+              <option>litre</option><option>dozen</option>
+            </select>
+          </div>
+          <div class="col-md-4">
+            <label class="form-label">Description</label>
+            <input type="text" id="pDesc" class="form-control" placeholder="Short description">
+          </div>
+        </div>
+        <button class="btn-agro-primary mt-3" onclick="addProduct()">
+          <i class="bi bi-plus-lg"></i> Add Product
+        </button>
+      </div>
+    </div>
+
+    <div id="myProductsList" class="row g-3"></div>
+  </div>
+
+  <!-- ══ MARKETPLACE TAB ══ -->
+  <div id="tab-market" class="tab-content">
+    <div class="section-title"><i class="bi bi-shop"></i> Marketplace</div>
+    <div class="mb-3 row g-2">
+      <div class="col-md-4">
+        <input type="text" id="searchProd" class="form-control" style="background:rgba(255,255,255,.07);border:1px solid var(--border);color:#fff;border-radius:12px;" placeholder="🔍 Search products…" oninput="filterProducts()">
+      </div>
+    </div>
+    <div id="marketList" class="row g-3"></div>
+  </div>
+
+  <!-- ══ ORDERS TAB ══ -->
+  <div id="tab-orders" class="tab-content">
+    <div class="section-title"><i class="bi bi-bag-check"></i> My Orders</div>
+    <div style="background:var(--surface); border:1px solid var(--border); border-radius:16px; overflow:hidden;">
+      <table class="agro-table">
+        <thead>
+          <tr>
+            <th>Order ID</th><th>Product</th><th>Qty</th><th>Total</th><th>Status</th><th>Date</th>
+          </tr>
+        </thead>
+        <tbody id="ordersList"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ══ MAP TAB ══ -->
+  <div id="tab-map" class="tab-content">
+    <div class="section-title"><i class="bi bi-map"></i> Location Map</div>
+    <div id="map"></div>
+    <div id="mapInfo" class="mt-2 text-muted" style="font-size:.8rem;"></div>
+  </div>
+
+</div><!-- /main -->
+
+<!-- TOAST -->
+<div class="toast-container">
+  <div id="toast" class="toast align-items-center text-white border-0" role="alert" style="background:var(--green-mid);">
+    <div class="d-flex">
+      <div class="toast-body" id="toastMsg"></div>
+      <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast"></button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/js/bootstrap.bundle.min.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+// ── AUTH GUARD ────────────────────────────────────────────────────────────
+const token = localStorage.getItem('token');
+const role  = localStorage.getItem('role');
+const uname = localStorage.getItem('name');
+if (!token) window.location.href = '/';
+document.getElementById('navName').textContent = uname || 'User';
+document.getElementById('navRoleBadge').textContent = role || '';
+
+// Hide farmer-specific items for buyers
+if (role === 'buyer') {
+  document.getElementById('farmerTab').style.display = 'none';
+  document.getElementById('addProductForm').style.display = 'none';
+}
+
+function logout() {
+  localStorage.clear();
+  window.location.href = '/';
+}
+
+// ── API HELPER ────────────────────────────────────────────────────────────
+async function api(path, method='GET', body=null) {
+  const opts = {
+    method,
+    headers: { 'Content-Type':'application/json', 'Authorization': `Bearer ${token}` }
+  };
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(path, opts);
+  const d = await r.json();
+  if (!r.ok) throw new Error(d.detail || 'API error');
+  return d;
+}
+
+// ── TOAST ─────────────────────────────────────────────────────────────────
+function showToast(msg, type='success') {
+  const el  = document.getElementById('toast');
+  const msg_ = document.getElementById('toastMsg');
+  el.style.background = type === 'success' ? 'var(--green-mid)' : '#dc3545';
+  msg_.textContent = msg;
+  new bootstrap.Toast(el, { delay:3000 }).show();
+}
+
+// ── TABS ──────────────────────────────────────────────────────────────────
+function showTab(name) {
+  document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+  document.getElementById('tab-' + name).classList.add('active');
+  event.currentTarget.classList.add('active');
+  if (name === 'weather') loadWeather(false);
+  if (name === 'products') loadMyProducts();
+  if (name === 'market')   loadMarket();
+  if (name === 'orders')   loadOrders();
+  if (name === 'map')      initMap();
+}
+
+// ══════════════════════════════════════════════════════════════════════════
+//  WEATHER SYSTEM
+//  STRICT FLOW: Browser GPS → /api/weather (backend) → OWM → backend → UI
+// ══════════════════════════════════════════════════════════════════════════
+let weatherCache = null;
+
+async function loadWeather(force = false) {
+  if (weatherCache && !force) {
+    renderWeather(weatherCache);
+    return;
+  }
+
+  // Step 1: Try browser GPS
+  getGPSCoords()
+    .then(coords => {
+      // Step 2: GPS success → call backend with real coords
+      return callBackendWeather(coords.lat, coords.lon, 'GPS');
+    })
+    .catch(() => {
+      // Step 3: GPS denied → use stored coords from localStorage (set at login)
+      const lat = parseFloat(localStorage.getItem('storedLat'));
+      const lon = parseFloat(localStorage.getItem('storedLon'));
+      if (!isNaN(lat) && !isNaN(lon)) {
+        return callBackendWeather(lat, lon, 'stored');
+      }
+      throw new Error('No location available');
+    })
+    .then(weather => {
+      // Step 4: Backend returned processed weather JSON → render UI
+      weatherCache = weather;
+      renderWeather(weather);
+      updateOverviewWeather(weather);
+    })
+    .catch(err => {
+      renderWeatherError(err.message);
+    });
+}
+
+function getGPSCoords() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) return reject(new Error('No geolocation API'));
+    navigator.geolocation.getCurrentPosition(
+      pos => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
+      err => reject(new Error('GPS denied')),
+      { timeout: 8000, enableHighAccuracy: true }
+    );
+  });
+}
+
+// This function is the ONLY place weather data originates.
+// Frontend NEVER calls OpenWeatherMap directly.
+async function callBackendWeather(lat, lon, source) {
+  // Update stored coords
+  localStorage.setItem('storedLat', lat);
+  localStorage.setItem('storedLon', lon);
+
+  // Call OUR backend – backend handles OWM API key securely
+  const res = await fetch(`/api/weather?lat=${lat}&lon=${lon}`, {
+    headers: { 'Authorization': `Bearer ${token}` }
+  });
+  if (!res.ok) throw new Error('Weather backend error');
+  const data = await res.json();
+  data._locationSource = source;
+  return data;
+}
+
+function renderWeather(w) {
+  const condIcon = getConditionEmoji(w.condition);
+  const cachedBadge = w.cached ? '⚡ cached' : '🔴 live';
+  const sourceNote  = w._locationSource === 'GPS' ? '📍 GPS location' : '💾 stored location';
+
+  const html = `
+    <div class="weather-card">
+      <div class="weather-source-badge">${cachedBadge} · ${sourceNote}</div>
+      <div class="weather-flow-label">
+        <div class="flow-steps">
+          <b>GPS/Stored</b> <span>→</span> <b>/api/weather</b> <span>→</span> <b>OpenWeatherMap</b> <span>→</span> <b>Backend</b> <span>→</span> <b>UI</b>
+        </div>
+      </div>
+      <div class="weather-main">
+        <div style="font-size:3.5rem">${condIcon}</div>
+        <div>
+          <div class="weather-temp">${w.temperature}<sup>°C</sup></div>
+          <div class="weather-condition">${w.description || w.condition}</div>
+          <div class="weather-city"><i class="bi bi-geo-alt-fill" style="color:var(--green-lime)"></i> ${w.city || 'Your location'}</div>
+        </div>
+      </div>
+      <div class="weather-stats">
+        <div class="wstat">
+          <span class="icon">💧</span>
+          <div><div class="val">${w.humidity}%</div><div class="lbl">Humidity</div></div>
+        </div>
+        <div class="wstat">
+          <span class="icon">🌬️</span>
+          <div><div class="val">${w.wind_speed} m/s</div><div class="lbl">Wind</div></div>
+        </div>
+        <div class="wstat">
+          <span class="icon">🌡️</span>
+          <div><div class="val">${w.feels_like}°C</div><div class="lbl">Feels like</div></div>
+        </div>
+      </div>
+      ${w.rain_alert ? `
+        <div class="rain-alert">
+          🌧️ <strong>Rain Alert:</strong> Harvest may be affected. Prices adjusted accordingly (+12%).
+        </div>` : ''}
+      ${w.extreme_heat ? `
+        <div class="heat-alert">
+          🔥 <strong>Extreme Heat Alert:</strong> High temperature detected. Supply adjustments applied (+8%).
+        </div>` : ''}
+      ${w.note ? `<div style="margin-top:.75rem; font-size:.78rem; color:rgba(255,255,255,.4);">${w.note}</div>` : ''}
+    </div>`;
+
+  document.getElementById('weatherCardMain').innerHTML = html;
+
+  // Also update detail cards
+  const detail = document.getElementById('weatherDetail');
+  detail.classList.remove('d-none');
+  document.getElementById('wdTemp').textContent     = w.temperature + '°C';
+  document.getElementById('wdHumidity').textContent = w.humidity + '%';
+  document.getElementById('wdWind').textContent     = w.wind_speed + ' m/s';
+  document.getElementById('wdCond').textContent     = w.condition;
+}
+
+function renderWeatherError(msg) {
+  document.getElementById('weatherCardMain').innerHTML = `
+    <div class="weather-card">
+      <div style="text-align:center; color:rgba(255,255,255,.5); padding:1.5rem;">
+        <div style="font-size:2rem;">⚠️</div>
+        <div>Weather unavailable: ${msg}</div>
+        <button class="btn-agro-primary mt-3" onclick="loadWeather(true)">Retry</button>
+      </div>
+    </div>`;
+}
+
+function updateOverviewWeather(w) {
+  document.getElementById('statTemp').textContent = w.temperature + '°C';
+  const condIcon = getConditionEmoji(w.condition);
+  document.getElementById('weatherSummary').innerHTML = `
+    <div style="background:rgba(45,106,79,.2); border:1px solid var(--border); border-radius:14px; padding:1rem; display:flex; align-items:center; gap:1rem; flex-wrap:wrap;">
+      <span style="font-size:2rem">${condIcon}</span>
+      <div>
+        <div style="font-weight:600;">${w.temperature}°C – ${w.description || w.condition}</div>
+        <div style="font-size:.8rem; color:rgba(255,255,255,.5);">${w.city} · Humidity ${w.humidity}% · Wind ${w.wind_speed} m/s</div>
+      </div>
+      ${w.rain_alert ? '<span class="badge" style="background:rgba(59,130,246,.3);color:#93c5fd;">🌧 Rain Alert</span>' : ''}
+      ${w.extreme_heat ? '<span class="badge" style="background:rgba(239,68,68,.3);color:#fca5a5;">🔥 Heat Alert</span>' : ''}
+    </div>`;
+}
+
+function getConditionEmoji(condition) {
+  const map = {
+    'Clear':'☀️','Clouds':'☁️','Rain':'🌧️','Drizzle':'🌦️',
+    'Thunderstorm':'⛈️','Snow':'❄️','Mist':'🌫️','Fog':'🌫️',
+    'Haze':'🌥️','Smoke':'💨','Dust':'🌪️','Tornado':'🌪️'
+  };
+  return map[condition] || '🌤️';
+}
+
+// ── PRODUCTS ──────────────────────────────────────────────────────────────
+let allProducts = [];
+
+async function addProduct() {
+  const name  = document.getElementById('pName').value.trim();
+  const cat   = document.getElementById('pCat').value;
+  const price = parseFloat(document.getElementById('pPrice').value);
+  const qty   = parseFloat(document.getElementById('pQty').value);
+  const unit  = document.getElementById('pUnit').value;
+  const desc  = document.getElementById('pDesc').value.trim();
+  if (!name || !price || !qty) return showToast('Fill all required fields', 'error');
+  try {
+    const r = await api('/api/products', 'POST', { name, category:cat, quantity:qty, unit, base_price:price, description:desc });
+    showToast(`Product added! Adjusted price: ₹${r.adjusted_price}${r.weather_used ? ' (weather-adjusted)' : ''}`);
+    loadMyProducts();
+    ['pName','pPrice','pQty','pDesc'].forEach(id => document.getElementById(id).value = '');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function loadMyProducts() {
+  try {
+    const products = await api('/api/my-products');
+    document.getElementById('statProducts').textContent = products.length;
+    const container = document.getElementById('myProductsList');
+    if (!products.length) {
+      container.innerHTML = '<div class="col-12 text-center" style="color:rgba(255,255,255,.4); padding:2rem;">No products yet</div>';
+      return;
+    }
+    container.innerHTML = products.map(p => `
+      <div class="col-md-4 col-sm-6">
+        <div class="product-card">
+          <div class="d-flex justify-content-between align-items-start mb-2">
+            <h6 style="color:#fff; margin:0;">${p.name}</h6>
+            <span class="product-badge" style="background:rgba(116,198,157,.15);color:var(--green-lime)">${p.category}</span>
+          </div>
+          <div style="font-size:.85rem; color:rgba(255,255,255,.6);">${p.description || ''}</div>
+          <div class="mt-2 d-flex justify-content-between">
+            <span>📦 ${p.quantity} ${p.unit}</span>
+            <span>₹${p.adjusted_price || p.base_price}<span style="font-size:.7rem; color:rgba(255,255,255,.4);">/unit</span></span>
+          </div>
+          ${p.base_price !== p.adjusted_price ? `<div style="font-size:.72rem; color:var(--amber);">Base: ₹${p.base_price} → Weather adj: ₹${p.adjusted_price}</div>` : ''}
+          <button onclick="deleteProduct(${p.id})" style="margin-top:.5rem; background:none; border:1px solid rgba(239,68,68,.3); color:#f87171; border-radius:8px; padding:.25rem .75rem; font-size:.78rem; cursor:pointer;">🗑 Remove</button>
+        </div>
+      </div>`).join('');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function deleteProduct(id) {
+  if (!confirm('Remove this product?')) return;
+  try {
+    await api(`/api/products/${id}`, 'DELETE');
+    showToast('Product removed');
+    loadMyProducts();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+async function loadMarket() {
+  try {
+    allProducts = await fetch('/api/products').then(r=>r.json());
+    renderMarket(allProducts);
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+function renderMarket(products) {
+  const c = document.getElementById('marketList');
+  if (!products.length) {
+    c.innerHTML = '<div class="col-12 text-center" style="color:rgba(255,255,255,.4); padding:2rem;">No products available</div>';
+    return;
+  }
+  c.innerHTML = products.map(p => `
+    <div class="col-md-4 col-sm-6">
+      <div class="product-card">
+        <div class="d-flex justify-content-between align-items-start mb-2">
+          <h6 style="color:#fff; margin:0;">${p.name}</h6>
+          <span class="product-badge" style="background:rgba(116,198,157,.15);color:var(--green-lime)">${p.category}</span>
+        </div>
+        <div style="font-size:.82rem; color:rgba(255,255,255,.55);">${p.description || ''}</div>
+        <div style="font-size:.8rem; color:rgba(255,255,255,.45);">👨‍🌾 ${p.farmer_name} · ${p.farmer_location}</div>
+        <div class="mt-2 d-flex justify-content-between align-items-center">
+          <span style="font-size:.85rem;">📦 ${p.quantity} ${p.unit}</span>
+          <span style="font-size:1.1rem; font-weight:700; color:var(--green-lime);">₹${p.adjusted_price}</span>
+        </div>
+        ${role === 'buyer' ? `
+          <div class="d-flex gap-2 mt-2 align-items-center">
+            <input type="number" id="buyQty${p.id}" class="form-control form-control-sm" placeholder="Qty" min="1" max="${p.quantity}"
+              style="width:80px; background:rgba(255,255,255,.07); border:1px solid var(--border); color:#fff; border-radius:8px;">
+            <button onclick="buyProduct(${p.id})" style="background:var(--green-mid); border:none; color:#fff; border-radius:8px; padding:.3rem .8rem; font-size:.82rem; cursor:pointer;">Buy</button>
+          </div>` : ''}
+      </div>
+    </div>`).join('');
+}
+
+function filterProducts() {
+  const q = document.getElementById('searchProd').value.toLowerCase();
+  renderMarket(allProducts.filter(p =>
+    p.name.toLowerCase().includes(q) || p.category.toLowerCase().includes(q) || (p.farmer_location||'').toLowerCase().includes(q)
+  ));
+}
+
+async function buyProduct(id) {
+  const qty = parseFloat(document.getElementById('buyQty'+id).value);
+  if (!qty || qty <= 0) return showToast('Enter valid quantity', 'error');
+  try {
+    const r = await api(`/api/orders?product_id=${id}&quantity=${qty}`, 'POST');
+    showToast(`Order placed! Total: ₹${r.total_price}`);
+    loadMarket();
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ── ORDERS ────────────────────────────────────────────────────────────────
+async function loadOrders() {
+  try {
+    const orders = await api('/api/my-orders');
+    document.getElementById('statOrders').textContent = orders.length;
+    const total = orders.reduce((s,o) => s + o.total_price, 0);
+    document.getElementById('statRevenue').textContent = '₹' + total.toFixed(0);
+    const tbody = document.getElementById('ordersList');
+    if (!orders.length) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:rgba(255,255,255,.4); padding:2rem;">No orders yet</td></tr>';
+      return;
+    }
+    tbody.innerHTML = orders.map(o => `
+      <tr>
+        <td>#${o.order_id}</td>
+        <td>${o.product_name}</td>
+        <td>${o.quantity}</td>
+        <td>₹${o.total_price}</td>
+        <td><span class="badge" style="background:${o.status==='delivered'?'rgba(116,198,157,.2)':'rgba(244,162,97,.2)'};color:${o.status==='delivered'?'var(--green-lime)':'var(--amber)'};">${o.status}</span></td>
+        <td style="font-size:.78rem; color:rgba(255,255,255,.4);">${new Date(o.date).toLocaleDateString()}</td>
+      </tr>`).join('');
+  } catch(e) { showToast(e.message, 'error'); }
+}
+
+// ── MAP ───────────────────────────────────────────────────────────────────
+let mapInit = false;
+function initMap() {
+  if (mapInit) return;
+  mapInit = true;
+  const lat = parseFloat(localStorage.getItem('storedLat')) || 20.5937;
+  const lon = parseFloat(localStorage.getItem('storedLon')) || 78.9629;
+  const map = L.map('map').setView([lat, lon], 8);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap'
+  }).addTo(map);
+  L.marker([lat, lon]).addTo(map).bindPopup(`📍 ${uname || 'Your Location'}`).openPopup();
+  document.getElementById('mapInfo').textContent = `Map centred at ${lat.toFixed(4)}, ${lon.toFixed(4)}`;
+}
+
+// ── INIT ──────────────────────────────────────────────────────────────────
+(async function init() {
+  // Load weather immediately for overview
+  loadWeather(false);
+  // Load overview stats
+  loadMyProducts();
+  loadOrders();
+  // Show weather note on product form
+  const note = document.getElementById('weatherPriceNote');
+  if (note) note.classList.remove('d-none');
+})();
+</script>
+</body>
+</html>
